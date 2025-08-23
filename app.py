@@ -3,6 +3,8 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import joblib
+import plotly.express as px
+
 
 st.set_page_config(page_title="Real Estate Price Estimator", layout="wide")
 st.title("🏡 Real Estate Price Estimator")
@@ -88,3 +90,75 @@ if st.button("Predict Price"):
         st.success(f"Estimated Sale Price: **${y_hat:,.0f}**")
     except Exception as e:
         st.error(f"Prediction failed: {e}")
+
+st.markdown("---")
+st.markdown("## 📊 Descriptive Analytics")
+
+# Try to auto-load Kaggle data from repo; else let user upload
+df = None
+default_data_path = "data/train.csv"
+if os.path.exists(default_data_path):
+    try:
+        df = pd.read_csv(default_data_path)
+    except Exception as e:
+        st.warning(f"Found {default_data_path} but could not read it: {e}")
+
+if df is None:
+    st.info("Upload Kaggle `train.csv` to enable charts (not required for predictions).")
+    up = st.file_uploader("Upload Kaggle train.csv", type=["csv"], key="eda_uploader")
+    if up is not None:
+        try:
+            df = pd.read_csv(up)
+        except Exception as e:
+            st.error(f"Could not read uploaded CSV: {e}")
+
+if df is not None:
+    # Ensure needed columns exist
+    needed_cols = {"SalePrice","GrLivArea","Neighborhood"}
+    missing = needed_cols - set(df.columns)
+    if missing:
+        st.error(f"Dataset is missing required columns for charts: {sorted(missing)}")
+    else:
+        # Clean minimal
+        dfx = df.copy()
+        dfx = dfx.dropna(subset=["SalePrice","GrLivArea"])
+        dfx["Neighborhood"] = dfx["Neighborhood"].astype(str)
+
+        # 1) Histogram of SalePrice
+        st.markdown("### 1) Sale Price Distribution")
+        fig_hist = px.histogram(dfx, x="SalePrice", nbins=50, title="Sale Price Distribution")
+        st.plotly_chart(fig_hist, use_container_width=True)
+
+        # 2) Scatter GrLivArea vs SalePrice
+        st.markdown("### 2) Living Area vs. Sale Price")
+        fig_scatter = px.scatter(
+            dfx, x="GrLivArea", y="SalePrice",
+            opacity=0.6, title="GrLivArea vs. SalePrice",
+            hover_data=["Neighborhood"]
+        )
+        st.plotly_chart(fig_scatter, use_container_width=True)
+
+        # 3) Bar: Average price by Neighborhood (Top 12)
+        st.markdown("### 3) Average Sale Price by Neighborhood (Top 12)")
+        avg_by_nbhd = (
+            dfx.groupby("Neighborhood", as_index=False)["SalePrice"]
+               .mean()
+               .sort_values("SalePrice", ascending=False)
+               .head(12)
+        )
+        fig_bar = px.bar(avg_by_nbhd, x="Neighborhood", y="SalePrice", title="Top Neighborhoods by Average Price")
+        st.plotly_chart(fig_bar, use_container_width=True)
+
+# Show metrics if we saved them during training
+st.markdown("---")
+st.markdown("## ✅ Model Metrics")
+metrics_path = os.path.join(MODELS_DIR, "metrics.json")
+if os.path.exists(metrics_path):
+    try:
+        with open(metrics_path) as f:
+            metrics = json.load(f)
+        st.json(metrics)
+    except Exception as e:
+        st.warning(f"Found metrics.json but could not read it: {e}")
+else:
+    st.info("No metrics.json found. Run `python3 train.py` locally to generate metrics.")
