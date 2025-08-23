@@ -8,11 +8,10 @@ import plotly.express as px
 
 st.set_page_config(page_title="Real Estate Price Estimator", layout="wide")
 
-# ---- Password gate (enabled when APP_PASSWORD is set in Streamlit Secrets) ----
 def _authenticate() -> bool:
     required = st.secrets.get("APP_PASSWORD", None)
 
-    # If no password set, allow access but show a notice
+    # If no password set, allow access
     if not required:
         st.sidebar.info("🔓 No APP_PASSWORD set. App is public.")
         return True
@@ -21,24 +20,23 @@ def _authenticate() -> bool:
     if st.session_state.get("auth_ok"):
         return True
 
-    # Show prompt BOTH in sidebar and on main page as a fallback
+    # Show prompt both in sidebar and on main page until unlocked
     with st.sidebar:
         st.write("🔐 Please enter the app password")
         pwd_side = st.text_input("Password", type="password", key="pwd_side")
         if st.button("Unlock", key="unlock_side"):
             if pwd_side == required:
                 st.session_state["auth_ok"] = True
-                return True
+                st.experimental_rerun()  # refresh app with widgets hidden
             else:
                 st.error("Incorrect password")
 
-    # Fallback prompt on main page (useful if sidebar is collapsed)
     st.info("🔐 App is locked. Enter password to continue.")
     pwd_main = st.text_input("Password", type="password", key="pwd_main")
     if st.button("Unlock", key="unlock_main"):
         if pwd_main == required:
             st.session_state["auth_ok"] = True
-            return True
+            st.experimental_rerun()
         else:
             st.error("Incorrect password")
 
@@ -46,6 +44,7 @@ def _authenticate() -> bool:
 
 if not _authenticate():
     st.stop()
+
 
 
 st.title("🏡 Real Estate Price Estimator")
