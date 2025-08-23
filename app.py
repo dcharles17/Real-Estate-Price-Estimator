@@ -7,6 +7,32 @@ import plotly.express as px
 
 
 st.set_page_config(page_title="Real Estate Price Estimator", layout="wide")
+
+# ---- Password gate (enabled when APP_PASSWORD is set in Streamlit Secrets) ----
+def _authenticate() -> bool:
+    required = st.secrets.get("APP_PASSWORD", None)
+    if not required:
+        # No password set -> allow access; still show a note.
+        st.sidebar.info("🔓 No APP_PASSWORD set. App is public.")
+        return True
+
+    if "auth_ok" in st.session_state and st.session_state["auth_ok"]:
+        return True
+
+    with st.sidebar:
+        st.write("🔐 Please enter the app password")
+        pwd = st.text_input("Password", type="password")
+        if st.button("Unlock"):
+            if pwd == required:
+                st.session_state["auth_ok"] = True
+                return True
+            else:
+                st.error("Incorrect password")
+    return False
+
+if not _authenticate():
+    st.stop()
+
 st.title("🏡 Real Estate Price Estimator")
 st.write("Predict house prices using a Random Forest trained on the Kaggle House Prices dataset.")
 
@@ -42,6 +68,32 @@ try:
 except Exception as e:
     st.error(f"Could not read feature metadata: {e}")
     st.stop()
+
+# ---- Monitoring / Logging setup ----
+LOGS_DIR = "logs"
+LOG_FILE = os.path.join(LOGS_DIR, "predictions.csv")
+os.makedirs(LOGS_DIR, exist_ok=True)
+
+# Create an anonymous, stable ID for this session
+if "client_id" not in st.session_state:
+    st.session_state["client_id"] = hashlib.sha256(uuid.uuid4().hex.encode()).hexdigest()[:12]
+
+def log_prediction(payload: dict):
+    """Append a one-line CSV record for monitoring & maintenance."""
+    row = {
+        "ts": datetime.datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "client_id": st.session_state["client_id"],
+        **payload,
+    }
+    # Append CSV header if file doesn't exist
+    header_needed = not os.path.exists(LOG_FILE)
+    import csv
+    with open(LOG_FILE, "a", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=row.keys())
+        if header_needed:
+            writer.writeheader()
+        writer.writerow(row)
+
 
 st.markdown("### Enter property details (Kaggle column names)")
 # NOTE: These names must match the training script (GrLivArea, BedroomAbvGr, FullBath, Neighborhood)
@@ -87,6 +139,16 @@ if st.button("Predict Price"):
     #  this already aligns with the 'feature_cols' saved by train.py.)
     try:
         y_hat = model.predict(X_predict)[0]
+
+        # Log the successful prediction
+        log_prediction({
+            "GrLivArea": gr_liv_area,
+            "BedroomAbvGr": bedrooms,
+            "FullBath": full_bath,
+            "Neighborhood": neighborhood,
+            "pred_price": float(y_hat),
+        })
+
         st.success(f"Estimated Sale Price: **${y_hat:,.0f}**")
     except Exception as e:
         st.error(f"Prediction failed: {e}")
@@ -162,3 +224,22 @@ if os.path.exists(metrics_path):
         st.warning(f"Found metrics.json but could not read it: {e}")
 else:
     st.info("No metrics.json found. Run `python3 train.py` locally to generate metrics.")
+
+st.markdown("---")
+st.markdown("## 🛠️ Monitoring & Maintenance")
+with st.expander("View recent prediction logs"):
+    if os.path.exists(LOG_FILE):
+        try:
+            logs_df = pd.read_csv(LOG_FILE)
+            st.dataframe(logs_df.tail(25), use_container_width=True)
+            st.download_button(
+                "Download full log CSV",
+                data=logs_df.to_csv(index=False).encode("utf-8"),
+                file_name="predictions.csv",
+                mime="text/csv"
+            )
+        except Exception as e:
+            st.warning(f"Could not read logs: {e}")
+    else:
+        st.info("No predictions logged yet.")
+
