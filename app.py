@@ -4,7 +4,6 @@ st.sidebar.write("✅ App booted")
 st.sidebar.write(f"Python: {sys.version.split()[0]}")
 st.sidebar.write(f"Working dir: {os.getcwd()}")
 
-import streamlit as st
 import pandas as pd
 import joblib
 from utils import preprocess_input
