@@ -11,27 +11,42 @@ st.set_page_config(page_title="Real Estate Price Estimator", layout="wide")
 # ---- Password gate (enabled when APP_PASSWORD is set in Streamlit Secrets) ----
 def _authenticate() -> bool:
     required = st.secrets.get("APP_PASSWORD", None)
+
+    # If no password set, allow access but show a notice
     if not required:
-        # No password set -> allow access; still show a note.
         st.sidebar.info("🔓 No APP_PASSWORD set. App is public.")
         return True
 
-    if "auth_ok" in st.session_state and st.session_state["auth_ok"]:
+    # Already authenticated this session
+    if st.session_state.get("auth_ok"):
         return True
 
+    # Show prompt BOTH in sidebar and on main page as a fallback
     with st.sidebar:
         st.write("🔐 Please enter the app password")
-        pwd = st.text_input("Password", type="password")
-        if st.button("Unlock"):
-            if pwd == required:
+        pwd_side = st.text_input("Password", type="password", key="pwd_side")
+        if st.button("Unlock", key="unlock_side"):
+            if pwd_side == required:
                 st.session_state["auth_ok"] = True
                 return True
             else:
                 st.error("Incorrect password")
+
+    # Fallback prompt on main page (useful if sidebar is collapsed)
+    st.info("🔐 App is locked. Enter password to continue.")
+    pwd_main = st.text_input("Password", type="password", key="pwd_main")
+    if st.button("Unlock", key="unlock_main"):
+        if pwd_main == required:
+            st.session_state["auth_ok"] = True
+            return True
+        else:
+            st.error("Incorrect password")
+
     return False
 
 if not _authenticate():
     st.stop()
+
 
 st.title("🏡 Real Estate Price Estimator")
 st.write("Predict house prices using a Random Forest trained on the Kaggle House Prices dataset.")
