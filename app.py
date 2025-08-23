@@ -164,6 +164,16 @@ if st.button("Predict Price"):
         })
 
         st.success(f"Estimated Sale Price: **${y_hat:,.0f}**")
+         # Load RMSE from metrics.json for context
+        try:
+            metrics_path = os.path.join("models", "metrics.json")
+            with open(metrics_path, "r") as f:
+                metrics = json.load(f)
+            rmse = metrics.get("rmse")
+            if rmse:
+                st.caption(f"⚖️ Model RMSE: ±${rmse:,.0f}. Predictions may vary within this margin.")
+        except Exception as e:
+            st.caption("⚠️ Model accuracy metrics unavailable.")
     except Exception as e:
         st.error(f"Prediction failed: {e}")
 
